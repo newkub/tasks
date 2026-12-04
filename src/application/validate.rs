@@ -1,27 +1,11 @@
-//! Input validation — pure rules shared by usecases before persisting.
-//! (Crate `validator` unavailable offline; these cover our actual inputs.)
+//! Input validation — pure rules shared by use cases before persisting.
 
-/// Max lengths for user-supplied names.
-pub const MAX_NAME: usize = 80;
+/// Max lengths for user-supplied values.
 pub const MAX_TITLE: usize = 200;
-
-/// A validated short name (file/note/session/tool): non-empty, no path
-/// separators or control chars, within [`MAX_NAME`].
-pub fn name(raw: &str) -> Result<String, String> {
-    let t = raw.trim();
-    if t.is_empty() {
-        return Err("name is empty".into());
-    }
-    if t.chars().count() > MAX_NAME {
-        return Err(format!("name too long (max {MAX_NAME})"));
-    }
-    if t.chars().any(|c| {
-        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-    }) {
-        return Err("name contains invalid characters".into());
-    }
-    Ok(t.to_string())
-}
+/// Max length for notes/description.
+pub const MAX_NOTES: usize = 4000;
+/// Due date must look like `YYYY-MM-DD` when set.
+pub const MAX_DUE: usize = 10;
 
 /// Task title: non-empty, trimmed, capped at [`MAX_TITLE`].
 pub fn title(raw: &str) -> Result<String, String> {
@@ -35,7 +19,37 @@ pub fn title(raw: &str) -> Result<String, String> {
     Ok(t.to_string())
 }
 
-/// Setting key: dotted lowercase identifier (`files.show_hidden`).
+/// Notes/description: trimmed, capped at [`MAX_NOTES`].
+pub fn notes(raw: &str) -> Result<String, String> {
+    let t = raw.trim();
+    if t.chars().count() > MAX_NOTES {
+        return Err(format!("notes too long (max {MAX_NOTES})"));
+    }
+    Ok(t.to_string())
+}
+
+/// Due date: empty (clears) or `YYYY-MM-DD`-shaped.
+pub fn due(raw: &str) -> Result<String, String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Ok(String::new());
+    }
+    let ok = t.len() == MAX_DUE
+        && t.chars().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                c == '-'
+            } else {
+                c.is_ascii_digit()
+            }
+        });
+    if ok {
+        Ok(t.to_string())
+    } else {
+        Err("due must be YYYY-MM-DD (empty clears)".into())
+    }
+}
+
+/// Setting key: dotted lowercase identifier (`ui.mouse`).
 pub fn setting_key(raw: &str) -> Result<String, String> {
     let t = raw.trim();
     let ok = !t.is_empty()
@@ -54,19 +68,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn name_rules() {
-        assert!(name("my file.md").is_ok());
-        assert!(name("").is_err());
-        assert!(name("a/b").is_err());
-        assert!(name("a\\b").is_err());
-        assert!(name(&"x".repeat(MAX_NAME + 1)).is_err());
+    fn title_rules() {
+        assert!(title("  fix bug  ").unwrap() == "fix bug");
+        assert!(title("").is_err());
+        assert!(title(&"x".repeat(MAX_TITLE + 1)).is_err());
     }
 
     #[test]
-    fn title_and_key() {
-        assert!(title("  fix bug  ").unwrap() == "fix bug");
-        assert!(title("").is_err());
-        assert!(setting_key("files.show_hidden").is_ok());
+    fn due_rules() {
+        assert_eq!(due("").unwrap(), "");
+        assert_eq!(due("2026-11-30").unwrap(), "2026-11-30");
+        assert!(due("tomorrow").is_err());
+        assert!(due("2026-1-1").is_err());
+    }
+
+    #[test]
+    fn key_rules() {
+        assert!(setting_key("ui.mouse").is_ok());
         assert!(setting_key("Bad Key").is_err());
     }
 }

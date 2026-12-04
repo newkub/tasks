@@ -1,53 +1,18 @@
-//! Shared SQLite state store — `<tui_dir>/tui.db`.
+//! SQLite store — `<data-dir>/tasks.db`, table `tasks`.
 //!
-//! One database backs all persistent state: `settings` (key→value),
-//! `tasks` (task board rows) and `agents` (sessions as JSON blobs).
-//! Adapters keep their in-memory structs/APIs; this module owns all SQL.
-//! When `SqliteDb::open` fails (missing sqlite, read-only dir, …) callers
-//! fall back to the legacy `.tui/*.json` files, which are kept as backup
-//! and imported into sqlite on first open when the tables are empty.
+//! All SQL for the task board lives here; the `TasksOps` adapter
+//! (`adapters/tasks.rs`) maps rows to domain types.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
-/// One `tasks` row (project name, title, status label, priority, order).
-#[derive(Debug, Clone)]
-pub struct TaskRow {
-    /// Task id.
-    pub id: u64,
-    /// Project dir name (e.g. `_global`).
-    pub project: String,
-    /// Title.
-    pub title: String,
-    /// Status label (`todo`/`doing`/`done`).
-    pub status: String,
-    /// Priority 0–2.
-    pub priority: u8,
-    /// Order within the project.
-    pub ord: usize,
-    /// Optional notes/description.
-    pub notes: String,
-    /// Due date `YYYY-MM-DD` (empty = none).
-    pub due: String,
-}
+use crate::domain::{NewTask, Task, TaskStatus};
 
-/// One `agents` row — whole session serialized as a JSON blob.
-#[derive(Debug, Clone)]
-pub struct AgentRow {
-    /// Session name / zeroclaw alias (primary key).
-    pub name: String,
-    /// `AgentSession` JSON.
-    pub data: String,
-    /// Order in the session list.
-    pub ord: usize,
-}
-
-/// Handle to the shared state database.
+/// Handle to the task database.
 pub struct SqliteDb {
     conn: Connection,
-    /// Path to `tui.db` (for the debug tab / diagnostics).
+    /// Path to `tasks.db`.
     pub path: PathBuf,
 }
 
@@ -60,139 +25,132 @@ impl std::fmt::Debug for SqliteDb {
 }
 
 impl SqliteDb {
-    /// Open `<dir>/tui.db`, creating the dir + schema. `None` when sqlite
-    /// is unavailable — callers then use the legacy JSON files.
+    /// Open `<data-dir>/tasks.db`, creating dir + schema. `None` when
+    /// sqlite is unavailable — callers degrade gracefully.
     #[must_use]
-    pub fn open(dir: &Path) -> Option<Self> {
-        std::fs::create_dir_all(dir).ok()?;
-        let path = dir.join("tui.db");
+    pub fn open(data_dir: &Path) -> Option<Self> {
+        std::fs::create_dir_all(data_dir).ok()?;
+        let path = crate::application::paths::tasks_db_path(data_dir);
         let conn = Connection::open(&path).ok()?;
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS settings(
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS tasks(
+            "CREATE TABLE IF NOT EXISTS tasks(
                 id INTEGER PRIMARY KEY,
-                project TEXT NOT NULL,
                 title TEXT NOT NULL,
                 status TEXT NOT NULL,
                 priority INTEGER NOT NULL DEFAULT 1,
+                notes TEXT NOT NULL DEFAULT '',
+                due TEXT NOT NULL DEFAULT '',
                 ord INTEGER NOT NULL DEFAULT 0
              );
-             CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project, ord);
-             ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT '';
-             ALTER TABLE tasks ADD COLUMN due TEXT NOT NULL DEFAULT '';
-             CREATE TABLE IF NOT EXISTS agents(
-                name TEXT PRIMARY KEY,
-                data TEXT NOT NULL,
-                ord INTEGER NOT NULL DEFAULT 0
-             );",
+             CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, ord);",
         )
         .ok()?;
         Some(Self { conn, path })
     }
 
-    /// All settings as key→value.
-    pub fn settings_all(&self) -> rusqlite::Result<BTreeMap<String, String>> {
+    /// All tasks ordered by id.
+    pub fn all(&self) -> rusqlite::Result<Vec<Task>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT key, value FROM settings ORDER BY key")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        let mut map = BTreeMap::new();
-        for row in rows {
-            let (k, v): (String, String) = row?;
-            map.insert(k, v);
-        }
-        Ok(map)
+            .prepare("SELECT id, title, status, priority, notes, due FROM tasks ORDER BY id")?;
+        let rows = stmt.query_map([], row_to_task)?;
+        rows.collect()
     }
 
-    /// Replace the whole settings table (small map — full rewrite is fine).
-    pub fn settings_replace_all(&self, map: &BTreeMap<String, String>) -> rusqlite::Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM settings", [])?;
-        {
-            let mut stmt =
-                tx.prepare("INSERT OR REPLACE INTO settings(key, value) VALUES(?1, ?2)")?;
-            for (k, v) in map {
-                stmt.execute(params![k, v])?;
-            }
-        }
-        tx.commit()
+    /// One task by id.
+    pub fn get(&self, id: u64) -> rusqlite::Result<Option<Task>> {
+        self.conn
+            .query_row(
+                "SELECT id, title, status, priority, notes, due FROM tasks WHERE id = ?1",
+                params![id as i64],
+                row_to_task,
+            )
+            .optional()
     }
 
-    /// All task rows ordered by project + position.
-    pub fn tasks_all(&self) -> rusqlite::Result<Vec<TaskRow>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, project, title, status, priority, ord
-             FROM tasks ORDER BY project, ord, id",
+    /// Highest assigned id.
+    pub fn max_id(&self) -> rusqlite::Result<u64> {
+        self.conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM tasks", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|v| v as u64)
+    }
+
+    /// Insert a task with an explicit id (next = `max_id + 1`).
+    pub fn insert(&self, id: u64, task: &NewTask) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO tasks(id, title, status, priority, notes, due, ord)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id as i64,
+                task.title,
+                task.status.label(),
+                task.priority as i64,
+                task.notes,
+                task.due,
+                id as i64
+            ],
         )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(TaskRow {
-                id: r.get::<_, i64>(0)? as u64,
-                project: r.get(1)?,
-                title: r.get(2)?,
-                status: r.get(3)?,
-                priority: r.get::<_, i64>(4)? as u8,
-                ord: r.get::<_, i64>(5)? as usize,
-                notes: r.get::<_, String>(6)?,
-                due: r.get::<_, String>(7)?,
-            })
-        })?;
-        rows.collect()
+        Ok(())
     }
 
-    /// Replace the whole tasks table.
-    pub fn tasks_replace_all(&self, rows: &[TaskRow]) -> rusqlite::Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM tasks", [])?;
-        {
-            let mut stmt = tx.prepare(
-                "INSERT INTO tasks(id, project, title, status, priority, ord, notes, due)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            )?;
-            for r in rows {
-                stmt.execute(params![
-                    r.id as i64,
-                    r.project,
-                    r.title,
-                    r.status,
-                    r.priority as i64,
-                    r.ord as i64,
-                    r.notes,
-                    r.due
-                ])?;
-            }
-        }
-        tx.commit()
+    /// Update one field. Each setter is a tiny prepared statement.
+    fn set<T: rusqlite::ToSql>(&self, id: u64, sql: &str, value: T) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(sql, params![value, id as i64])? > 0)
     }
 
-    /// All agent sessions ordered by position.
-    pub fn agents_all(&self) -> rusqlite::Result<Vec<AgentRow>> {
-        let mut stmt = self
+    /// Set status.
+    pub fn set_status(&self, id: u64, status: TaskStatus) -> rusqlite::Result<bool> {
+        self.set(
+            id,
+            "UPDATE tasks SET status = ?1 WHERE id = ?2",
+            status.label(),
+        )
+    }
+
+    /// Set priority.
+    pub fn set_priority(&self, id: u64, priority: u8) -> rusqlite::Result<bool> {
+        self.set(
+            id,
+            "UPDATE tasks SET priority = ?1 WHERE id = ?2",
+            priority as i64,
+        )
+    }
+
+    /// Set notes.
+    pub fn set_notes(&self, id: u64, notes: &str) -> rusqlite::Result<bool> {
+        self.set(id, "UPDATE tasks SET notes = ?1 WHERE id = ?2", notes)
+    }
+
+    /// Set due date.
+    pub fn set_due(&self, id: u64, due: &str) -> rusqlite::Result<bool> {
+        self.set(id, "UPDATE tasks SET due = ?1 WHERE id = ?2", due)
+    }
+
+    /// Rename (set title).
+    pub fn rename(&self, id: u64, title: &str) -> rusqlite::Result<bool> {
+        self.set(id, "UPDATE tasks SET title = ?1 WHERE id = ?2", title)
+    }
+
+    /// Delete a task.
+    pub fn delete(&self, id: u64) -> rusqlite::Result<bool> {
+        Ok(self
             .conn
-            .prepare("SELECT name, data, ord FROM agents ORDER BY ord, name")?;
-        let rows = stmt.query_map([], |r| {
-            Ok(AgentRow {
-                name: r.get(0)?,
-                data: r.get(1)?,
-                ord: r.get::<_, i64>(2)? as usize,
-            })
-        })?;
-        rows.collect()
+            .execute("DELETE FROM tasks WHERE id = ?1", params![id as i64])?
+            > 0)
     }
+}
 
-    /// Replace the whole agents table.
-    pub fn agents_replace_all(&self, rows: &[AgentRow]) -> rusqlite::Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM agents", [])?;
-        {
-            let mut stmt =
-                tx.prepare("INSERT OR REPLACE INTO agents(name, data, ord) VALUES(?1, ?2, ?3)")?;
-            for r in rows {
-                stmt.execute(params![r.name, r.data, r.ord as i64])?;
-            }
-        }
-        tx.commit()
-    }
+/// Map a sqlite row to a domain [`Task`].
+fn row_to_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
+    let status: String = row.get(2)?;
+    Ok(Task {
+        id: row.get::<_, i64>(0)? as u64,
+        title: row.get(1)?,
+        status: TaskStatus::parse(&status).unwrap_or(TaskStatus::Todo),
+        priority: row.get::<_, i64>(3)?.clamp(0, 2) as u8,
+        notes: row.get(4)?,
+        due: row.get(5)?,
+    })
 }

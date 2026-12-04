@@ -1,11 +1,10 @@
-//! # `tui`
+//! # `cli-tasks`
 //!
-//! Terminal file manager built with [`ratatui`] and the shared
-//! [`ratatui-ui`] design system. Follows Clean Architecture:
-//! `domain` (pure models/operations) → `application` (use cases + ports) →
-//! `adapters` (filesystem/preview/system) → `presentation` (TUI).
-//!
-//! [`ratatui`]: https://docs.rs/ratatui
+//! Standalone task-board tool: interactive ratatui TUI (default) plus
+//! non-interactive subcommands (`list`/`add`/`done`/`rm`/`move`/`show`).
+//! Follows Clean Architecture: `domain` (pure task model) → `application`
+//! (use cases + ports) → `adapters` (sqlite/settings stores) →
+//! `presentation` (TUI) / `cli` (binary arg parsing).
 
 pub mod adapters;
 pub mod application;
