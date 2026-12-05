@@ -111,6 +111,19 @@ pub struct Task {
     /// Due date `YYYY-MM-DD` (empty = none).
     #[serde(default)]
     pub due: String,
+    /// Optional project/group name (empty = none).
+    #[serde(default)]
+    pub project: String,
+    /// Optional assignee (empty = unassigned).
+    #[serde(default)]
+    pub assignee: String,
+    /// Free-form tags.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Recurrence interval (`daily`/`weekly`/`monthly` or `<n>d`/`<n>w`);
+    /// empty = not recurring.
+    #[serde(default)]
+    pub every: String,
 }
 
 fn default_priority() -> u8 {
@@ -130,6 +143,54 @@ pub struct NewTask {
     pub notes: String,
     /// Due date `YYYY-MM-DD`.
     pub due: String,
+    /// Optional project/group name.
+    pub project: String,
+    /// Optional assignee.
+    pub assignee: String,
+    /// Free-form tags.
+    pub tags: Vec<String>,
+    /// Recurrence interval (empty = not recurring).
+    pub every: String,
+}
+
+/// Partial update for [`crate::application::tasks::TasksUseCase::edit`].
+/// `None` = leave unchanged; `Some("")` clears string fields.
+#[derive(Debug, Clone, Default)]
+pub struct TaskPatch {
+    /// New title.
+    pub title: Option<String>,
+    /// New status.
+    pub status: Option<TaskStatus>,
+    /// New priority (0–2).
+    pub priority: Option<u8>,
+    /// New notes/description.
+    pub notes: Option<String>,
+    /// New due date (`YYYY-MM-DD`, empty clears).
+    pub due: Option<String>,
+    /// New project (empty clears).
+    pub project: Option<String>,
+    /// New assignee (empty clears).
+    pub assignee: Option<String>,
+    /// New tag list (replaces existing).
+    pub tags: Option<Vec<String>>,
+    /// New recurrence interval (empty clears).
+    pub every: Option<String>,
+}
+
+impl TaskPatch {
+    /// Whether at least one field is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.status.is_none()
+            && self.priority.is_none()
+            && self.notes.is_none()
+            && self.due.is_none()
+            && self.project.is_none()
+            && self.assignee.is_none()
+            && self.tags.is_none()
+            && self.every.is_none()
+    }
 }
 
 impl Task {
@@ -139,12 +200,69 @@ impl Task {
     pub fn overdue(&self, today: &str) -> bool {
         !self.due.is_empty() && self.status != TaskStatus::Done && self.due.as_str() < today
     }
+
+    /// Whether `tag` (case-insensitive) is in the task's tag list.
+    #[must_use]
+    pub fn has_tag(&self, tag: &str) -> bool {
+        let want = tag.trim().to_lowercase();
+        !want.is_empty()
+            && self
+                .tags
+                .iter()
+                .any(|t| t.trim().eq_ignore_ascii_case(&want))
+    }
 }
 
 /// Today's date as `YYYY-MM-DD` (local time).
 #[must_use]
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// Parse a recurrence interval into days.
+///
+/// Accepts `daily` (1), `weekly` (7), `monthly` (30), or `<n>d` / `<n>w`
+/// / bare `<n>` (days). Returns `None` for anything else.
+#[must_use]
+pub fn every_days(raw: &str) -> Option<i64> {
+    let s = raw.trim().to_lowercase();
+    match s.as_str() {
+        "daily" | "day" => return Some(1),
+        "weekly" | "week" => return Some(7),
+        "monthly" | "month" => return Some(30),
+        _ => {}
+    }
+    let (num, mult) = if let Some(n) = s.strip_suffix('d') {
+        (n, 1i64)
+    } else if let Some(n) = s.strip_suffix('w') {
+        (n, 7i64)
+    } else {
+        (s.as_str(), 1i64)
+    };
+    let n: i64 = num.trim().parse().ok()?;
+    (n > 0).then_some(n * mult)
+}
+
+/// Normalize a recurrence string (lowercase, trimmed) or `None` when
+/// the interval is not parseable.
+#[must_use]
+pub fn every_normalize(raw: &str) -> Option<String> {
+    every_days(raw).map(|_| raw.trim().to_lowercase())
+}
+
+/// Parse `YYYY-MM-DD` into a chrono date (`None` on bad input).
+#[must_use]
+pub fn parse_date(raw: &str) -> Option<chrono::NaiveDate> {
+    chrono::NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()
+}
+
+/// `date` + `days`, formatted back as `YYYY-MM-DD`.
+#[must_use]
+pub fn add_days(date: &str, days: i64) -> String {
+    parse_date(date)
+        .or_else(|| parse_date(&today()))
+        .map(|d| (d + chrono::Duration::days(days)).format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -181,6 +299,10 @@ mod tests {
             priority: 1,
             notes: String::new(),
             due: "2020-01-01".into(),
+            project: String::new(),
+            assignee: String::new(),
+            tags: vec![],
+            every: String::new(),
         };
         assert!(t.overdue("2021-01-01"));
         t.status = TaskStatus::Done;
@@ -188,5 +310,44 @@ mod tests {
         t.status = TaskStatus::Todo;
         t.due = String::new();
         assert!(!t.overdue("2021-01-01"));
+    }
+
+    #[test]
+    fn every_interval_parse() {
+        assert_eq!(every_days("daily"), Some(1));
+        assert_eq!(every_days("weekly"), Some(7));
+        assert_eq!(every_days("2w"), Some(14));
+        assert_eq!(every_days("3d"), Some(3));
+        assert_eq!(every_days("10"), Some(10));
+        assert_eq!(every_days("0d"), None);
+        assert_eq!(every_days("bogus"), None);
+        assert_eq!(every_normalize(" Weekly "), Some("weekly".into()));
+    }
+
+    #[test]
+    fn add_days_and_tags() {
+        assert_eq!(add_days("2026-01-01", 7), "2026-01-08");
+        assert_eq!(add_days("bad", 1), today_after(1));
+        let mut t = Task {
+            id: 1,
+            title: "x".into(),
+            status: TaskStatus::Todo,
+            priority: 1,
+            notes: String::new(),
+            due: String::new(),
+            project: String::new(),
+            assignee: String::new(),
+            tags: vec!["Work".into(), " urgent ".into()],
+            every: String::new(),
+        };
+        assert!(t.has_tag("work"));
+        assert!(t.has_tag("URGENT"));
+        assert!(!t.has_tag("home"));
+        t.tags.clear();
+        assert!(!t.has_tag("work"));
+    }
+
+    fn today_after(days: i64) -> String {
+        add_days(&today(), days)
     }
 }

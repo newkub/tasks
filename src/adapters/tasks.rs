@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use crate::application::ports::TasksOps;
-use crate::domain::{NewTask, Task, TaskStatus};
+use crate::domain::{NewTask, Task, TaskPatch, TaskStatus};
 
 use super::sqlite::SqliteDb;
 
@@ -51,6 +51,20 @@ impl TasksOps for TaskStore {
         let id = db.max_id().ok()? + 1;
         db.insert(id, task).ok()?;
         db.get(id).ok().flatten()
+    }
+
+    fn replace_all(&mut self, tasks: &[Task]) -> bool {
+        self.db
+            .as_ref()
+            .and_then(|d| d.replace_all(tasks).ok())
+            .is_some()
+    }
+
+    fn patch(&mut self, id: u64, patch: &TaskPatch) -> bool {
+        self.db
+            .as_ref()
+            .and_then(|d| d.patch(id, patch).ok())
+            .unwrap_or(false)
     }
 
     fn set_status(&mut self, id: u64, status: TaskStatus) -> bool {
@@ -97,5 +111,33 @@ impl TasksOps for TaskStore {
 
     fn max_id(&self) -> u64 {
         self.db.as_ref().and_then(|d| d.max_id().ok()).unwrap_or(0)
+    }
+
+    fn add_dep(&mut self, task: u64, dep: u64) -> bool {
+        self.db
+            .as_ref()
+            .and_then(|d| d.add_dep(task, dep).ok())
+            .unwrap_or(false)
+    }
+
+    fn rm_dep(&mut self, task: u64, dep: u64) -> bool {
+        self.db
+            .as_ref()
+            .and_then(|d| d.rm_dep(task, dep).ok())
+            .unwrap_or(false)
+    }
+
+    fn deps_of(&self, task: u64) -> Vec<u64> {
+        self.db
+            .as_ref()
+            .and_then(|d| d.deps_of(task).ok())
+            .unwrap_or_default()
+    }
+
+    fn dependents_of(&self, task: u64) -> Vec<u64> {
+        self.db
+            .as_ref()
+            .and_then(|d| d.dependents_of(task).ok())
+            .unwrap_or_default()
     }
 }
