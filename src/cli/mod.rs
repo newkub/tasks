@@ -1,17 +1,20 @@
 //! Non-interactive subcommands for `cli-tasks`.
 //!
 //! All commands go through the `TasksOps` port (`TasksUseCase`) so the CLI
-//! and the TUI share the same sqlite store. Arg parsing + dispatch live
-//! here; the individual `cmd_*` handlers live in [`cmds`].
+//! and the TUI share the same sqlite store. Arg parsing lives in
+//! [`args`], dispatch + usage here, handlers in [`cmds`].
 
+mod args;
 mod cmds;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use cli_tasks::adapters::tasks::TaskStore;
 use cli_tasks::application::paths;
 use cli_tasks::application::tasks::TasksUseCase;
+
+pub(crate) use args::Args;
+use args::{no_args, one_arg, parse};
 
 /// Result of dispatching CLI args.
 pub enum Outcome {
@@ -19,73 +22,6 @@ pub enum Outcome {
     Interactive(PathBuf),
     /// Command finished; exit 0.
     Done,
-}
-
-/// Parsed global flags + positional args + per-command `--opts`.
-pub(super) struct Args {
-    data_dir: Option<PathBuf>,
-    json: bool,
-    /// `--overdue` boolean flag (due command).
-    overdue: bool,
-    /// `--key value` / `--key=value` options (`status`, `priority`,
-    /// `desc`, `due`, `title`, `tag`, `assignee`, `project`, `every`,
-    /// `within`, `out`).
-    opts: BTreeMap<String, String>,
-    positional: Vec<String>,
-}
-
-/// Option flags that consume a value.
-const VALUE_OPTS: &[&str] = &[
-    "status", "priority", "desc", "due", "title", "tag", "tags", "assignee",
-    "project", "every", "within", "out",
-];
-
-/// Parse argv (after the binary name). `--data-dir` accepts `=v` or a
-/// following value; `--json` is a flag; `VALUE_OPTS` take values.
-/// Unknown `--*` → usage error.
-fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args {
-        data_dir: None,
-        json: false,
-        overdue: false,
-        opts: BTreeMap::new(),
-        positional: vec![],
-    };
-    let mut i = 0;
-    while i < args.len() {
-        let s = &args[i];
-        if let Some(v) = s.strip_prefix("--data-dir=") {
-            a.data_dir = Some(PathBuf::from(v));
-        } else if s == "--data-dir" {
-            i += 1;
-            a.data_dir = args.get(i).map(PathBuf::from);
-            if a.data_dir.is_none() {
-                return Err("--data-dir needs a value".into());
-            }
-        } else if s == "--json" {
-            a.json = true;
-        } else if s == "--overdue" {
-            a.overdue = true;
-        } else if let Some((k, v)) = s.strip_prefix("--").and_then(|r| r.split_once('=')) {
-            if VALUE_OPTS.contains(&k) {
-                a.opts.insert(k.to_string(), v.to_string());
-            } else {
-                return Err(format!("unknown flag --{k}"));
-            }
-        } else if let Some(k) = s.strip_prefix("--") {
-            if VALUE_OPTS.contains(&k) {
-                i += 1;
-                let v = args.get(i).ok_or_else(|| format!("--{k} needs a value"))?;
-                a.opts.insert(k.to_string(), v.clone());
-            } else {
-                return Err(format!("unknown flag --{k}"));
-            }
-        } else {
-            a.positional.push(s.clone());
-        }
-        i += 1;
-    }
-    Ok(a)
 }
 
 /// Dispatch argv → TUI launch or a subcommand. Errors are usage errors.
@@ -220,21 +156,3 @@ fn print_usage() {
          Tasks live in <data-dir>/tasks.db (sqlite)."
     );
 }
-
-fn no_args(args: &[String]) -> Result<(), String> {
-    if args.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("unexpected argument '{}'", args[0]))
-    }
-}
-
-fn one_arg<'a>(args: &'a [String], usage: &str) -> Result<&'a str, String> {
-    match args {
-        [name] => Ok(name.as_str()),
-        [] => Err(format!("missing argument — usage: cli-tasks {usage}")),
-        _ => Err(format!("too many arguments — usage: cli-tasks {usage}")),
-    }
-}
-
-
