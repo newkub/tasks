@@ -1,0 +1,16 @@
+{
+	"name": "@wrikka/tasks-ui",
+	"version": "0.0.1",
+	"type": "module",
+	"private": true,
+	"sideEffects": false,
+	"description": "Tasks + agents app feature for Wrikka Desktop — task lists (board/calendar/gantt/dashboard…), the agents job surface (plans, runners, triggers, approvals) and the TasksApp entry. Lives inside the apps/tasks submodule at ui/; imports nothing from apps/desktop — the host injects the native transport.",
+	"exports": {
+		"./*": "./src/*"
+	},
+	"scripts": {
+		"check": "echo 'feature package — typechecked inside the consuming NSH app (nsh check)'",
+		"lint": "biome lint",
+		"verify": "bun run check"
+	}
+}
