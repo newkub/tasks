@@ -1,6 +1,6 @@
-//! Data-dir resolution — single source for where cli-tasks stores state.
+//! Data-dir resolution — single source for where tasks stores state.
 //!
-//! Priority: explicit `--data-dir` > `CLI_TASKS_HOME` env > `~/cli-tasks`.
+//! Priority: explicit `--data-dir` > `TASKS_HOME` env > `~/tasks`.
 //! The database lives at `<data-dir>/tasks.db`, settings at
 //! `<data-dir>/settings.json`.
 
@@ -14,12 +14,12 @@ pub fn data_dir(flag: Option<&Path>) -> PathBuf {
             return d.to_path_buf();
         }
     }
-    if let Ok(d) = std::env::var("CLI_TASKS_HOME") {
+    if let Ok(d) = std::env::var("TASKS_HOME") {
         if !d.trim().is_empty() {
             return PathBuf::from(d);
         }
     }
-    home_dir().join("cli-tasks")
+    home_dir().join("tasks")
 }
 
 /// `$HOME` on unix, `%USERPROFILE%` on Windows, `.` as last resort.

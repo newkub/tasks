@@ -4,9 +4,9 @@
 //! Everything goes through `TasksUseCase` (`TasksOps` port) — the same
 //! store the TUI uses.
 
-use cli_tasks::adapters::tasks::TaskStore;
-use cli_tasks::application::tasks::TasksUseCase;
-use cli_tasks::domain::{
+use tasks::adapters::tasks::TaskStore;
+use tasks::application::tasks::TasksUseCase;
+use tasks::domain::{
     priority_label, priority_parse, today, Task, TaskPatch, TaskStatus,
 };
 use serde_json::{json, Value};

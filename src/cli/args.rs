@@ -1,4 +1,4 @@
-//! Argument parsing for `cli-tasks` subcommands.
+//! Argument parsing for `tasks` subcommands.
 //!
 //! Produces [`Args`]: global flags (`--data-dir`, `--json`,
 //! `--overdue`), positional args, and per-command `--key value` /
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 /// Parsed global flags + positional args + per-command `--opts`.
 pub(crate) struct Args {
-    /// `--data-dir` value (env/`~/cli-tasks` fallback in `paths`).
+    /// `--data-dir` value (env/`~/tasks` fallback in `paths`).
     pub data_dir: Option<PathBuf>,
     /// `--json` machine-readable output.
     pub json: bool,
@@ -90,7 +90,7 @@ pub(crate) fn no_args(args: &[String]) -> Result<(), String> {
 pub(crate) fn one_arg<'a>(args: &'a [String], usage: &str) -> Result<&'a str, String> {
     match args {
         [name] => Ok(name.as_str()),
-        [] => Err(format!("missing argument — usage: cli-tasks {usage}")),
-        _ => Err(format!("too many arguments — usage: cli-tasks {usage}")),
+        [] => Err(format!("missing argument — usage: tasks {usage}")),
+        _ => Err(format!("too many arguments — usage: tasks {usage}")),
     }
 }

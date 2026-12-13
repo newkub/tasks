@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use cli_tasks::domain::{parse_date, priority_label, today, Task, TaskStatus};
+use tasks::domain::{parse_date, priority_label, today, Task, TaskStatus};
 use serde_json::{json, Value};
 
 use super::super::Args;

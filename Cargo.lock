@@ -156,7 +156,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cli-tasks"
+name = "tasks"
 version = "0.1.0"
 dependencies = [
  "chrono",

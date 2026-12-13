@@ -1,7 +1,7 @@
 //! Board commands — `list`, `add`, `edit`, `search`, `done`, `rm`,
 //! `move`, `show`. All mutate/read via `TasksUseCase`.
 
-use cli_tasks::domain::{priority_label, today, NewTask, Task, TaskStatus};
+use tasks::domain::{priority_label, today, NewTask, Task, TaskStatus};
 use serde_json::json;
 
 use super::super::Args;

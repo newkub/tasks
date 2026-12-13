@@ -1,22 +1,22 @@
 [package]
-name = "cli-tasks"
+name = "tasks"
 description = "Standalone task board CLI + TUI (ratatui, clean arch)"
 edition = "2021"
 version = "0.1.0"
 authors = ["Wrikka Team"]
 license = "MIT"
-repository = "https://github.com/wrikka/cli-tasks"
-homepage = "https://github.com/wrikka/cli-tasks"
+repository = "https://github.com/wrikka/tasks"
+homepage = "https://github.com/wrikka/tasks"
 rust-version = "1.70"
-keywords = ["cli-tasks", "tasks", "todo", "ratatui", "terminal"]
+keywords = ["tasks", "todo", "ratatui", "terminal"]
 categories = ["command-line-utilities"]
 
 [lib]
-name = "cli_tasks"
+name = "tasks"
 path = "src/lib.rs"
 
 [[bin]]
-name = "cli-tasks"
+name = "tasks"
 path = "src/main.rs"
 
 [dependencies]

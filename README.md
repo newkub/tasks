@@ -1,4 +1,4 @@
-# cli-tasks
+# tasks
 
 A standalone task board — CLI + ratatui TUI over a SQLite store, clean architecture. Tasks carry status, priority, tags, assignee, project, due dates, dependencies, and recurrence.
 
@@ -8,7 +8,7 @@ A standalone task board — CLI + ratatui TUI over a SQLite store, clean archite
 
 A local-first task manager — add, filter, schedule, and recur tasks from shell or TUI.
 
-`cli-tasks` persists tasks in `<data-dir>/tasks.db` (SQLite via rusqlite) behind clean-architecture ports. Bare `cli-tasks` opens the ratatui board; subcommands give scriptable `--json` output with filters for status, priority, tag, assignee, and project.
+`tasks` persists tasks in `<data-dir>/tasks.db` (SQLite via rusqlite) behind clean-architecture ports. Bare `tasks` opens the ratatui board; subcommands give scriptable `--json` output with filters for status, priority, tag, assignee, and project.
 
 ## Features
 
@@ -22,7 +22,7 @@ The capability set of the crate.
 | Dependencies | `dep add/rm/list` — task A depends on B | dep edges in sqlite | Blocked-work visibility |
 | Recurrence | `--every daily/weekly/monthly/<n>d/<n>w` | interval field | Repeat without re-adding |
 | Portability | `export`/`import` JSON dump and restore | JSON round-trip | Backup and migrate |
-| Dual Mode | Bare `cli-tasks`/`tui` → ratatui TUI; subcommands → `--json` | `cli::dispatch` | Same store, two surfaces |
+| Dual Mode | Bare `tasks`/`tui` → ratatui TUI; subcommands → `--json` | `cli::dispatch` | Same store, two surfaces |
 | Clean Architecture | `domain → application → adapters → presentation` | `TaskStore` port + sqlite adapter | Store swappable |
 
 ## How it Works
@@ -35,7 +35,7 @@ argv ──► cli::dispatch ──► Outcome::Interactive → presentation::tu
                                                               │ port TaskStore
                                                               ▼
                                               adapters::sqlite → <data>/tasks.db
-data dir: tasks.db · settings   (CLI_TASKS_HOME, default ~/cli-tasks)
+data dir: tasks.db · settings   (TASKS_HOME, default ~/tasks)
 ```
 
 ## Get Started
@@ -43,13 +43,13 @@ data dir: tasks.db · settings   (CLI_TASKS_HOME, default ~/cli-tasks)
 Prerequisites — Rust 1.70+ (`rustup`); verify with `cargo --version`.
 
 ```bash
-git clone https://github.com/wrikka/cli-tasks && cd cli-tasks
+git clone https://github.com/wrikka/tasks && cd tasks
 cargo build --release
-./target/release/cli-tasks add "write readme" --priority high --due 2026-12-20
-./target/release/cli-tasks list --status todo --json
+./target/release/tasks add "write readme" --priority high --due 2026-12-20
+./target/release/tasks list --status todo --json
 ```
 
-Expected: a task row in `~/cli-tasks/tasks.db` and a JSON list entry.
+Expected: a task row in `~/tasks/tasks.db` and a JSON list entry.
 
 ## Usage
 
@@ -58,29 +58,29 @@ Subcommands for scripting; bare invocation for the TUI.
 ### TUI
 
 ```bash
-cli-tasks          # interactive task board
-cli-tasks tui      # explicit
+tasks          # interactive task board
+tasks tui      # explicit
 ```
 
 ### CLI
 
 ```bash
-cli-tasks list [filters] [--json]    # --status/--priority/--tag/--assignee/--project
-cli-tasks add <title> [--status s] [--priority p] [--desc t] [--due YYYY-MM-DD]
+tasks list [filters] [--json]    # --status/--priority/--tag/--assignee/--project
+tasks add <title> [--status s] [--priority p] [--desc t] [--due YYYY-MM-DD]
                        [--project p] [--assignee a] [--tags a,b] [--every daily|weekly|<n>d]
-cli-tasks edit <id|title> [--title t] [--status s] [--priority p] [--desc t]
+tasks edit <id|title> [--title t] [--status s] [--priority p] [--desc t]
                        [--due d] [--project p] [--assignee a] [--tags a,b] [--every e]
-cli-tasks search <query> [--json]
-cli-tasks export [--out file]         # dump all tasks as JSON
-cli-tasks import <file>               # restore from a JSON export
-cli-tasks stats [--project p] [--json]
-cli-tasks due [--within Nd] [--overdue] [--json]
-cli-tasks dep add|rm <a> <b>          # a depends on b
-cli-tasks dep list <id|title>
-cli-tasks done <id|title>
-cli-tasks rm <id|title>
-cli-tasks move <id|title> <todo|doing|done>
-cli-tasks show <id|title>
+tasks search <query> [--json]
+tasks export [--out file]         # dump all tasks as JSON
+tasks import <file>               # restore from a JSON export
+tasks stats [--project p] [--json]
+tasks due [--within Nd] [--overdue] [--json]
+tasks dep add|rm <a> <b>          # a depends on b
+tasks dep list <id|title>
+tasks done <id|title>
+tasks rm <id|title>
+tasks move <id|title> <todo|doing|done>
+tasks show <id|title>
 ```
 
 ## Configuration
@@ -89,7 +89,7 @@ Data dir, storage, and task fields.
 
 | Variable / file | Required | Purpose |
 |---|---|---|
-| `--data-dir <dir>` / `CLI_TASKS_HOME` | no | Data directory (default `~/cli-tasks`) |
+| `--data-dir <dir>` / `TASKS_HOME` | no | Data directory (default `~/tasks`) |
 | `<data>/tasks.db` | — | SQLite task store (created on first run) |
 | `<data>/settings.json` | no | Key→value settings |
 | `--status` | no | `todo`/`doing`/`done` (list/add/edit) |
@@ -110,12 +110,12 @@ Agent-facing contract for contributors.
 
 Subcommands and flags.
 
-### `cli-tasks <command>`
+### `tasks <command>`
 
 | API | Option | Description |
 |---|---|---|
-| `cli-tasks <command>` | `--` | `tui`, `list`, `add`, `edit`, `search`, `export`, `import`, `stats`, `due`, `dep`, `done`, `rm`, `move`, `show`, `help` |
-| | `--data-dir <dir>` | Data dir (env `CLI_TASKS_HOME`, default `~/cli-tasks`) |
+| `tasks <command>` | `--` | `tui`, `list`, `add`, `edit`, `search`, `export`, `import`, `stats`, `due`, `dep`, `done`, `rm`, `move`, `show`, `help` |
+| | `--data-dir <dir>` | Data dir (env `TASKS_HOME`, default `~/tasks`) |
 | | `--json` | Machine-readable output (global) |
 | | `list` | Filters: `--status`, `--priority`, `--tag`, `--assignee`, `--project` |
 | | `add <title>` | Create; `--status` (default `todo`), `--priority` (default `med`), `--desc`, `--due`, `--project`, `--assignee`, `--tags`, `--every` |
@@ -133,12 +133,12 @@ Documentation and project files.
 
 - `Cargo.toml` — crate metadata and dependencies (rusqlite bundled)
 - `src/cli/mod.rs` — dispatch and canonical usage text
-- `src/application/paths.rs` — data-dir resolution (`--data-dir` > `CLI_TASKS_HOME` > `~/cli-tasks`)
+- `src/application/paths.rs` — data-dir resolution (`--data-dir` > `TASKS_HOME` > `~/tasks`)
 
 ## Development
 
 ```bash
-git clone https://github.com/wrikka/cli-tasks && cd cli-tasks
+git clone https://github.com/wrikka/tasks && cd tasks
 cargo check
 cargo test
 cargo clippy --all-targets

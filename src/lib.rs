@@ -1,4 +1,4 @@
-//! # `cli-tasks`
+//! # `tasks`
 //!
 //! Standalone task-board tool: interactive ratatui TUI (default) plus
 //! non-interactive subcommands (`list`/`add`/`done`/`rm`/`move`/`show`).

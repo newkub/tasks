@@ -36,9 +36,9 @@ impl TasksApp {
         }
     }
 
-    /// `cli-tasks — <data-dir>` title line.
+    /// `tasks — <data-dir>` title line.
     fn render_header(&self, area: Rect, frame: &mut Frame<'_>) {
-        let title = format!(" cli-tasks · {} ", self.data_dir.display());
+        let title = format!(" tasks · {} ", self.data_dir.display());
         let line = Line::from(vec![
             Span::styled(title, self.theme.primary_style()),
             Span::styled(

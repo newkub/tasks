@@ -32,7 +32,7 @@ pub enum Mode {
     ConfirmDelete,
 }
 
-/// The cli-tasks application.
+/// The tasks application.
 pub struct TasksApp {
     /// Tasks use case over the `TasksOps` port.
     pub uc: TasksUseCase<TaskStore>,

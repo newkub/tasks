@@ -1,4 +1,4 @@
-//! Non-interactive subcommands for `cli-tasks`.
+//! Non-interactive subcommands for `tasks`.
 //!
 //! All commands go through the `TasksOps` port (`TasksUseCase`) so the CLI
 //! and the TUI share the same sqlite store. Arg parsing lives in
@@ -9,9 +9,9 @@ mod cmds;
 
 use std::path::PathBuf;
 
-use cli_tasks::adapters::tasks::TaskStore;
-use cli_tasks::application::paths;
-use cli_tasks::application::tasks::TasksUseCase;
+use tasks::adapters::tasks::TaskStore;
+use tasks::application::paths;
+use tasks::application::tasks::TasksUseCase;
 
 pub(crate) use args::Args;
 use args::{no_args, one_arg, parse};
@@ -97,7 +97,7 @@ pub fn dispatch(args: Vec<String>) -> Result<Outcome, String> {
         }
         "move" => {
             if rest.len() != 2 {
-                return Err("usage: cli-tasks move <id|title> <todo|doing|done>".into());
+                return Err("usage: tasks move <id|title> <todo|doing|done>".into());
             }
             cmds::cmd_move(&mut uc, &rest[0], &rest[1], a.json)?;
             Ok(Outcome::Done)
@@ -107,17 +107,17 @@ pub fn dispatch(args: Vec<String>) -> Result<Outcome, String> {
             cmds::cmd_show(&uc, id, a.json)?;
             Ok(Outcome::Done)
         }
-        other => Err(format!("unknown command '{other}' — try `cli-tasks help`")),
+        other => Err(format!("unknown command '{other}' — try `tasks help`")),
     }
 }
 
 fn print_usage() {
     println!(
-        "cli-tasks — task board CLI + TUI\n\
+        "tasks — task board CLI + TUI\n\
          \n\
          USAGE:\n\
-         \x20   cli-tasks [tui] [--data-dir <dir>]        interactive TUI (default)\n\
-         \x20   cli-tasks <cmd> [args] [--json] [--data-dir <dir>]\n\
+         \x20   tasks [tui] [--data-dir <dir>]        interactive TUI (default)\n\
+         \x20   tasks <cmd> [args] [--json] [--data-dir <dir>]\n\
          \n\
          COMMANDS:\n\
          \x20   list [filters] [--json]    list tasks (--status/--priority/--tag/--assignee/--project)\n\
@@ -140,7 +140,7 @@ fn print_usage() {
          \x20   show <id|title>             show task details\n\
          \n\
          FLAGS:\n\
-         \x20   --data-dir <dir>            data dir (env CLI_TASKS_HOME, default ~/cli-tasks)\n\
+         \x20   --data-dir <dir>            data dir (env TASKS_HOME, default ~/tasks)\n\
          \x20   --json                      machine-readable output\n\
          \x20   --status <s>                todo|doing|done (list/add/edit)\n\
          \x20   --priority <p>              low|med|high or 0|1|2 (add/edit)\n\
