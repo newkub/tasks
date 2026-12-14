@@ -24,14 +24,19 @@ platform checkout via the explicit `apps/tasks/ui` workspace entry.
 - Entry points: `src/lib.rs` + `src/main.rs`.
 - `ui/` is a bun workspace package (`@wrikka/tasks-ui`) with its own
   `package.json`/`AGENTS.md` — unrelated to the crate build.
+- `src/mcp/` is the crate's MCP stdio server (`tasks mcp`,
+  JSON-RPC 2.0) — an optional surface alongside the TUI/CLI, same
+  pattern as the sibling CLI submodules.
+- No `ext/` directory — the crate has no nshm native module.
 
 ## Rules
 
 - Keep the clean-architecture layering; `domain/` stays pure.
-- Known gap (deps audit, `.agents/reports/deps-audit.md`): path deps
-  under `../packages/packages/rs-lib-*` resolve to paths that do not
-  exist — verify `Cargo.toml` before assuming the crate builds.
+- Path deps use `../../packages/rs-lib-*` (e.g.
+  `ratatui-ui = { path = "../../packages/rs-lib-ratatui-ui" }`), which
+  resolves only inside the platform checkout — a standalone clone of
+  `newkub/tasks` cannot build the crate (same constraint as `ui/`).
 
 ## Expected Outcome
 
-- `cargo test` green once the broken path deps are resolved.
+- `cargo test` green inside the platform checkout.

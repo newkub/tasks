@@ -107,6 +107,10 @@ pub fn dispatch(args: Vec<String>) -> Result<Outcome, String> {
             cmds::cmd_show(&uc, id, a.json)?;
             Ok(Outcome::Done)
         }
+        "mcp" => {
+            tasks::mcp::serve()?;
+            Ok(Outcome::Done)
+        }
         other => Err(format!("unknown command '{other}' — try `tasks help`")),
     }
 }
